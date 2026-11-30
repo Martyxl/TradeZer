@@ -164,7 +164,7 @@ class Parser:
                 kind, msg = result_event(s, d, "Víkendový průchod zpráv" if s == "weekend" else "")
                 self.add(kind, msg, at, float(m.group(1)))
             return
-        if m := re.match(r"(\w+) CHYBA: (.*)", t):
+        if m := re.match(r"(\w+ )?CHYBA: (.*)", t):
             self.add("error", m.group(2), at)
             return
         if m := re.search(r"push (?:->|OK)\D*.*?(\{.*)", t):
@@ -172,7 +172,7 @@ class Parser:
             if d and s not in ("regime", "fund"):      # tam je výmluvnější vlastní řádek níž
                 self.add(*result_event(s, d), at)
             return
-        if m := re.match(r"push (HTTP|fail|selhal)(.*)", t):
+        if m := re.match(r"push (HTTP|fail|selhal)(.*)", t, re.I):
             self.add("error", "Odeslání na web selhalo:" + m.group(2), at)
             return
         if m := re.match(r"Odesláno: (\{.*)", t):

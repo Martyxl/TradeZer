@@ -65,3 +65,10 @@ def test_quiet_window_matches_backend():
     for i in range(0, 7 * 48):
         x = t + timedelta(minutes=30 * i)
         assert pm.is_quiet(x) == is_weekend_quiet(x)
+
+
+def test_rejected_push_and_scanner_failure_are_errors():
+    """Odmítnutý push (gamma 422) a konec scanneru bez dat nesmí z historie zmizet."""
+    assert one("gamma", '  push FAIL 422: {"detail":"Prázdný snapshot odmítnut"}') == [
+        ("error", 'Odeslání na web selhalo: 422: {"detail":"Prázdný snapshot odmítnut"}', 1)]
+    assert one("gamma", "CHYBA: žádný instrument nemá data")[0][:2] == ("error", "žádný instrument nemá data")
