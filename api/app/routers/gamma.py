@@ -10,7 +10,7 @@ import json
 from datetime import datetime, timezone
 
 import structlog
-from fastapi import APIRouter, Body, Depends, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,10 +56,17 @@ async def ingest_gamma(
     payload: dict = Body(...),
     session: AsyncSession = Depends(get_session),
 ):
-    """Uloží/přepíše poslední snapshot. Payload = výstup gamma_scan (dict s `instruments`)."""
+    """Uloží/přepíše poslední snapshot. Payload = výstup gamma_scan (dict s `instruments`).
+
+    Snapshot bez jediného instrumentu s daty (výpadek zdroje) odmítne 422 a nechá poslední dobrý.
+    """
     instruments = payload.get("instruments")
     if not isinstance(instruments, dict):
         return {"status": "error", "detail": "payload musí obsahovat objekt 'instruments'"}
+    if not any(instruments.values()):
+        log.warning("Gamma ingest odmítnut: prázdný snapshot", instruments=len(instruments))
+        raise HTTPException(status_code=422,
+                            detail="Prázdný snapshot odmítnut, poslední dobrý zůstává")
     payload.setdefault("generated", datetime.now(timezone.utc).isoformat(timespec="seconds"))
     text = json.dumps(payload, ensure_ascii=False)
 

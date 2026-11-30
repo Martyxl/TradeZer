@@ -16,7 +16,9 @@ Spuštění:
     py data/gamma_scan.py --push        # + pushne na /api/gamma/ingest (Spark cron)
 
 Env (--push): TRADEZER_TOKEN, volitelně TRADEZER_BASE_URL (default https://tradezer.app).
-Pozn.: CBOE cdn je veřejné (bez IP bloku) → sken jde odkudkoli (i z CI), držíme push-vzor.
+Když zdroj nevrátí data pro žádný instrument, nic se nezapíše ani nepushne a exit kód je 1.
+Pozn. (11/2026): CBOE endpoint vrací 403 a web CBOE automatické stahování delayed quotes
+zakazuje → blok neobcházet, zdroj nahradit licencovaným.
 """
 from __future__ import annotations
 
@@ -207,7 +209,7 @@ def _push(base: str, payload: dict) -> None:
         print(f"  push FAIL: {e}")
 
 
-def main() -> None:
+def main() -> int:
     ap = argparse.ArgumentParser(description="Gamma exposure (GEX) screener")
     ap.add_argument("--push", action="store_true", help="pushni na /api/gamma/ingest")
     ap.add_argument("--base", default=os.environ.get("TRADEZER_BASE_URL", "https://tradezer.app"))
@@ -226,6 +228,10 @@ def main() -> None:
         print(f"  spot {r['spot']} · net GEX {r['net_gex']:,.0f} ({r['regime']}) · "
               f"flip {r['flip']} · call wall {r['call_wall']} · put wall {r['put_wall']}")
 
+    if not instruments:
+        print("CHYBA: žádný instrument nemá data, snapshot se nezapisuje ani nepushuje")
+        return 1
+
     out = {
         "generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "note": "Dealer gamma exposure z options OI (model dle standardní konvence, ne "
@@ -238,7 +244,8 @@ def main() -> None:
         print(f"-> {OUT} ({len(instruments)} instrumentů)")
     if args.push:
         _push(args.base, out)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
