@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck, Users, LogIn, Eye, CreditCard, KeyRound, Trash2, ArrowUpDown, type LucideIcon, Mail } from "lucide-react";
+import { ShieldCheck, Users, LogIn, Eye, CreditCard, KeyRound, Trash2, ArrowUpDown, type LucideIcon, Mail, Activity } from "lucide-react";
 import { useAuth, authToken } from "@/lib/auth";
 
 interface Row {
@@ -80,8 +80,12 @@ export default function AdminPage() {
       <div className="flex items-center gap-2">
         <ShieldCheck size={20} className="text-neon" />
         <h1 className="text-2xl font-bold text-white">Admin</h1>
-        <Link href="/admin/posta"
+        <Link href="/admin/monitoring"
           className="ml-auto flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-sm text-gray-300 hover:text-white">
+          <Activity size={14} /> Monitoring
+        </Link>
+        <Link href="/admin/posta"
+          className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-sm text-gray-300 hover:text-white">
           <Mail size={14} /> Pošta info@tradezer.app
         </Link>
       </div>

@@ -36,6 +36,7 @@ from app.routers import (
     ea_router,
     help_router,
     mail_router,
+    monitor_router,
     investor_router,
 )
 
@@ -291,6 +292,7 @@ app.include_router(marketstats_router)
 app.include_router(ea_router)
 app.include_router(help_router)
 app.include_router(mail_router)
+app.include_router(monitor_router)
 app.include_router(investor_router)
 
 

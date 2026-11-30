@@ -17,6 +17,7 @@ from app.models.regime import RegimeSnapshot
 from app.models.stats_blob import MarketStatsBlob
 from app.models.help_chat import HelpChatMessage
 from app.models.mail import MailMessage
+from app.models.monitor import ProcessSnapshot, ProcessEvent
 from app.models.smart_money import SmartMoneySnapshot
 from app.models.darkpool import DarkPoolSnapshot
 from app.models.fund import FundState, FundPosition, FundTrade, FundSnapshot
@@ -37,6 +38,8 @@ __all__ = [
     "MarketStatsBlob",
     "HelpChatMessage",
     "MailMessage",
+    "ProcessSnapshot",
+    "ProcessEvent",
     "SmartMoneySnapshot",
     "DarkPoolSnapshot",
     "FundState",
