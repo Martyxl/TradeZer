@@ -75,20 +75,26 @@ def _load_sec_tickers() -> dict:
 
 
 def _resolve_ticker(query: str) -> tuple[str, str] | None:
-    """Z dotazu (ticker nebo název firmy) vrátí (ticker, název) přes SEC mapu."""
-    q = query.strip()
-    if not q:
-        return None
+    """Z dotazu (ticker nebo název firmy) vrátí (ticker, název): nejlepší shoda našeptávače
+    (tolerantní k mezerám, pomlčkám a diakritice; hlavní kotace má přednost před OTC)."""
+    from app.valuation import company_search as cs
+    hits = cs.search(cs.load(), query, limit=1)
+    if hits:
+        return hits[0]["ticker"], hits[0]["name"]
+    m = _load_sec_tickers()               # záloha, kdyby seznam s burzami nebyl dostupný
+    up = query.strip().upper()
+    return (up, m[up]) if up in m else None
+
+
+def _exact_ticker(ticker: str) -> tuple[str, str] | None:
+    """Ticker vybraný v našeptávači — musí přesně existovat."""
+    from app.valuation import company_search as cs
+    c = cs.find_exact(cs.load(), ticker)
+    if c:
+        return c.ticker, cs.pretty(c.name, c.ticker)
     m = _load_sec_tickers()
-    up = q.upper()
-    if up in m:
-        return up, m[up]
-    ql = q.lower()
-    matches = [(t, n) for t, n in m.items() if ql in n.lower()]
-    if matches:
-        matches.sort(key=lambda x: len(x[1]))  # nejkratší název = nejpřesnější
-        return matches[0]
-    return None
+    up = ticker.strip().upper()
+    return (up, m[up]) if up in m else None
 
 
 async def _held_tickers(session: AsyncSession, user_id: int) -> set[str]:
@@ -169,18 +175,44 @@ async def _has_recent_score(session: AsyncSession, ticker: str) -> bool:
         ValScoreDaily.valuation_score.isnot(None))))
 
 
+@router.get("/search")
+async def search_companies(q: str = Query("", max_length=60), _: User = Depends(current_user),
+                           session: AsyncSession = Depends(get_session)):
+    """Našeptávač pro přidání firmy: ticker nebo název → až 8 firem, u každé stav v Radaru."""
+    from app.valuation import company_search as cs
+    if len(q.strip()) < 1:
+        return {"items": [], "source": "SEC"}
+    companies = await run_in_threadpool(cs.load)
+    radar_rows = (await session.execute(select(ValInstrument.ticker, ValInstrument.in_display_universe,
+                                               ValInstrument.coverage_note))).all()
+    radar = {t: (shown, note) for t, shown, note in radar_rows}
+    items = cs.search(companies, q, radar={t for t, (shown, _n) in radar.items() if shown})
+    since = date.today() - timedelta(days=7)
+    scored = set((await session.execute(select(ValScoreDaily.ticker).where(
+        ValScoreDaily.ticker.in_([i["ticker"] for i in items] or [""]), ValScoreDaily.as_of_date >= since,
+        ValScoreDaily.valuation_score.isnot(None)))).scalars().all())
+    for i in items:
+        shown, note = radar.get(i["ticker"], (False, None))
+        i["status"] = ("unsupported" if note in UNSUPPORTED_MSG else "in_radar" if shown and i["ticker"] in scored
+                       else "pending" if shown else "new")
+    return {"items": items, "source": "SEC"}
+
+
 @router.post("/request")
 async def request_ticker(payload: dict, user: User = Depends(current_user),
                          session: AsyncSession = Depends(get_session)):
     """Přidání akcie na přání. Radar je společný pro všechny: když firma už je spočítaná, nic se
     nepřepočítává a uživateli se rovnou zobrazí. Zájem (request_count) = počet RŮZNÝCH uživatelů.
     Firmy mimo pokrytí zdroje (zahraniční emitenti s IFRS) se nespočítají, ale žádost se uloží."""
-    query = (payload.get("query") or payload.get("ticker") or "").strip()
-    if not query:
+    picked = str(payload.get("ticker") or "").strip()      # vybráno v našeptávači → přesný ticker
+    query = (payload.get("query") or "").strip()
+    if not picked and not query:
         raise HTTPException(status_code=400, detail="Zadej ticker nebo název firmy.")
-    resolved = await run_in_threadpool(_resolve_ticker, query)
+    resolved = await run_in_threadpool(_exact_ticker, picked) if picked else await run_in_threadpool(_resolve_ticker, query)
     if not resolved:
-        raise HTTPException(status_code=404, detail="Firma nenalezena. Zkus přesný ticker (např. AAPL).")
+        raise HTTPException(status_code=404, detail=(
+            "Firmu jsme v seznamu SEC nenašli. Radar pokrývá firmy, které podávají výkazy americké SEC; "
+            "zahraniční firmy bez kotace v USA (např. Nestlé) zatím ne."))
     ticker, name = resolved
 
     # zajisti community skupinu (FK)

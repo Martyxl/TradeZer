@@ -6,6 +6,7 @@ import { BubbleMap, VERDICT_COLOR, ZONE_COLOR, ZONE_LABEL, zoneText, type Overvi
 import { ValuationDetail } from "@/components/valuation/ValuationDetail";
 import { EarningsFeed, alertTitle, earningsAlerts, useReports, type EarningsReport } from "@/components/valuation/EarningsReports";
 import { PaywallGuard } from "@/components/PaywallGuard";
+import { CompanySearch } from "@/components/valuation/CompanySearch";
 import { authHeaders } from "@/lib/auth";
 
 interface Group { key: string; label_cs: string; color_hex: string }
@@ -30,7 +31,6 @@ function ValuationInner() {
   const [loading, setLoading] = useState(true);
   const [portfolio, setPortfolio] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [addQuery, setAddQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const [addMsg, setAddMsg] = useState<string | null>(null);
   const reports = useReports("/api/valuation/earnings?limit=30");
@@ -59,31 +59,29 @@ function ValuationInner() {
       .finally(() => setLoading(false));
   }, [group, portfolio, refreshKey]);
 
-  async function handleAdd(e: React.FormEvent) {
-    e.preventDefault();
-    const q = addQuery.trim();
-    if (!q) return;
+  /** true = přidáno (pole se vyčistí). */
+  async function handleAdd(pick: { ticker: string } | { query: string }): Promise<boolean> {
     setAdding(true); setAddMsg(null);
     try {
       const res = await fetch("/api/valuation/request", {
         method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ query: q }),
+        body: JSON.stringify(pick),
       });
       const d = await res.json().catch(() => ({}));
       if (res.ok) {
         setAddMsg(d.message || `${d.ticker} (${d.name}) přidáno.`);
-        setAddQuery("");
         setRefreshKey((k) => k + 1);
         // Firma už je spočítaná (nová nebo dříve přidaná jiným uživatelem) → rovnou otevři její detail
         if (d.computed && d.ticker) setSelected(d.ticker);
-      } else {
-        setAddMsg(d.detail || "Nepodařilo se přidat.");
+        return true;
       }
+      setAddMsg(d.detail || "Nepodařilo se přidat.");
     } catch {
       setAddMsg("Chyba připojení.");
     } finally {
       setAdding(false);
     }
+    return false;
   }
 
   return (
@@ -136,16 +134,7 @@ function ValuationInner() {
       </div>
 
       {/* Přidat akcii na přání */}
-      <form onSubmit={handleAdd} className="flex flex-wrap items-center gap-2">
-        <input value={addQuery} onChange={(e) => setAddQuery(e.target.value)}
-          placeholder="Přidat akcii k výpočtu — ticker nebo název (např. AAPL / Palantir)"
-          className="min-w-[280px] flex-1 rounded-lg border border-line bg-sunken px-3 py-2 text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-[#60ff82]" />
-        <button type="submit" disabled={adding || !addQuery.trim()}
-          className="flex items-center gap-1.5 rounded-lg border border-[rgba(96,255,130,0.4)] bg-[rgba(96,255,130,0.12)] px-4 py-2 text-sm font-medium text-neon-soft hover:bg-[rgba(96,255,130,0.18)] disabled:opacity-50">
-          {adding && <Loader2 size={14} className="animate-spin" />} Přidat
-        </button>
-        {addMsg && <span className="text-xs text-gray-400">{addMsg}</span>}
-      </form>
+      <CompanySearch onSubmit={handleAdd} busy={adding} message={addMsg} />
 
       {/* Od 1400 px šířky okna dva sloupce: vlevo mapa / tabulka, vpravo vysvětlení zón
           a výsledky hospodaření. Mapa tak nepřeroste do obří výšky (SVG roste s šířkou). */}
