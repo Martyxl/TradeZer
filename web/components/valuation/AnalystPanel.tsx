@@ -127,7 +127,9 @@ function Body({ d }: { d: Analysts }) {
   const g = d.growth ?? {};
   return (
     <div className="mb-3 space-y-3">
-      <h3 className="flex items-center gap-2 text-sm font-semibold text-white"><Users size={14} className="text-blue-400" /> Analytici</h3>
+      <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-white">
+        <Users size={14} className="text-blue-400" /> Analytici <DataDate at={d.updated_at} />
+      </h3>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {t && (
           <div className={box}>
@@ -223,7 +225,25 @@ function Body({ d }: { d: Analysts }) {
           </div>
         </div>
       )}
-      <p className="text-[10px] text-gray-600">Data analytiků a vlastníků: Twelve Data{d.updated_at ? `, aktualizováno ${new Date(d.updated_at).toLocaleDateString("cs-CZ")}` : ""}. Názory analytiků nejsou investiční doporučení.</p>
+      <p className="text-[10px] text-gray-600">Data analytiků a vlastníků: Twelve Data. Názory analytiků nejsou investiční doporučení.</p>
     </div>
   );
+}
+
+/** Data starší než tohle už nejsou „denní“ → zvýraznit, že aktualizace stojí. */
+export const ANALYST_STALE_DAYS = 3;
+
+/** Stáří dat v nadpisu: „data k 9. 11. 2026“; po ANALYST_STALE_DAYS žlutě s vysvětlením. */
+export function DataDate({ at, now = Date.now() }: { at: string | null; now?: number }) {
+  if (!at) return null;
+  const t = Date.parse(at);
+  if (Number.isNaN(t)) return null;
+  const label = `data k ${new Date(t).toLocaleDateString("cs-CZ")}`;
+  const stale = now - t > ANALYST_STALE_DAYS * 86_400_000;
+  return stale ? (
+    <span className="rounded-full border border-amber-500/40 px-2 py-px text-[11px] font-normal text-amber-500"
+      title="Zdroj dat analytiků se teď neaktualizuje, údaje jsou z tohoto dne.">
+      {label} · aktualizace pozastavena
+    </span>
+  ) : <span className="text-[11px] font-normal text-gray-500">{label}</span>;
 }
